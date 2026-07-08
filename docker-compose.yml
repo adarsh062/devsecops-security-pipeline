@@ -1,0 +1,79 @@
+# =============================================================================
+# Enterprise DevSecOps Platform — Docker Compose (Local Development)
+# =============================================================================
+#
+# Usage:
+#   docker compose up -d           # Start all services
+#   docker compose up -d sonarqube # Start only SonarQube
+#   docker compose logs -f app     # Follow app logs
+#   docker compose down            # Stop all services
+#
+# Services:
+#   app        — React frontend (http://localhost:3000)
+#   sonarqube  — Code quality & SAST (http://localhost:9000)
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # React Application — Enterprise DevSecOps Platform Frontend
+  # ---------------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder        # Use the builder stage for hot-reload in dev
+    container_name: devsecops-app
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_APP_NAME=Enterprise DevSecOps Platform
+      - REACT_APP_USE_MOCK_DATA=true
+      - CHOKIDAR_USEPOLLING=true  # Required for file watching inside Docker on Windows/macOS
+    volumes:
+      - ./src:/app/src            # Mount source for hot-reload
+      - ./public:/app/public
+    command: npm start
+    depends_on:
+      - sonarqube
+    networks:
+      - devsecops-network
+
+  # ---------------------------------------------------------------------------
+  # SonarQube — Static Code Analysis & Security Scanning
+  # Default credentials: admin / admin
+  # ---------------------------------------------------------------------------
+  sonarqube:
+    image: sonarqube:lts-community
+    container_name: devsecops-sonarqube
+    ports:
+      - "9000:9000"
+    environment:
+      - SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    networks:
+      - devsecops-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9000/api/system/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s  # SonarQube takes ~60s to initialize
+
+# -----------------------------------------------------------------------------
+# Persistent volumes for SonarQube data
+# -----------------------------------------------------------------------------
+volumes:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+
+# -----------------------------------------------------------------------------
+# Internal network — services communicate by container name
+# -----------------------------------------------------------------------------
+networks:
+  devsecops-network:
+    driver: bridge

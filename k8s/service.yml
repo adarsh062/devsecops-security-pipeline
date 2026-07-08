@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: devsecops-security-pipeline-service
+  labels:
+    app: devsecops-security-pipeline
+  annotations:
+    # Enables Prometheus to scrape metrics from this service
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "80"
+spec:
+  type: LoadBalancer
+  ports:
+    - port: 80
+      targetPort: 80
+      protocol: TCP
+      name: http
+  selector:
+    app: devsecops-security-pipeline

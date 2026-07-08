@@ -1,1 +1,30 @@
-node_modules
+# Build outputs
+/build
+/node_modules
+
+# Infrastructure directories (not needed in Docker image)
+infrastructure/
+k8s/
+.github/
+
+# Documentation
+*.md
+docs/
+
+# Security scan outputs
+trivy*.txt
+*.sarif
+gitleaks-report.*
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Git
+.git/
+.gitignore
+
+# OS files
+.DS_Store
+Thumbs.db

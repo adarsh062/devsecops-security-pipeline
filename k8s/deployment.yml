@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devsecops-security-pipeline
+  labels:
+    app: devsecops-security-pipeline
+    version: "1.0"
+    environment: production
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: devsecops-security-pipeline
+  template:
+    metadata:
+      labels:
+        app: devsecops-security-pipeline
+        version: "1.0"
+    spec:
+      terminationGracePeriodSeconds: 30
+
+      # Security context — run containers as non-root
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101   # nginx user
+        fsGroup: 101
+
+      containers:
+        - name: devsecops-security-pipeline
+          # Image: adarsh062/devsecops-security-pipeline
+          # Build and push using: docker build -t adarsh062/devsecops-security-pipeline:latest .
+          # Or use the Jenkins pipeline which tags with BUILD_NUMBER for traceability
+          image: adarsh062/devsecops-security-pipeline:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 80
+              name: http
+
+          # Resource limits prevent the container from starving other pods
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+
+          # Readiness probe — Kubernetes waits until the app is ready before routing traffic
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+
+          # Liveness probe — Kubernetes restarts the container if it becomes unresponsive
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            failureThreshold: 3

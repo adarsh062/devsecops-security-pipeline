@@ -1,0 +1,219 @@
+name: CI — Security Scan & Build
+
+# =============================================================================
+# Enterprise DevSecOps Platform — GitHub Actions CI Pipeline
+# =============================================================================
+#
+# Runs on every push to main/develop and on all pull requests to main.
+# Jobs run in sequence with dependency gates:
+#
+#   secret-scan → sast-scan → code-quality → build-and-scan → docker-scan
+#
+# Each job must pass before the next one runs.
+# =============================================================================
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+
+env:
+  IMAGE_NAME: devsecops-security-pipeline
+  NODE_VERSION: '20'
+
+jobs:
+
+  # ---------------------------------------------------------------------------
+  # Job 1: Gitleaks — Secret Scanning
+  # Runs first to detect secrets before any code is executed.
+  # A detected secret will fail the pipeline immediately.
+  # ---------------------------------------------------------------------------
+  secret-scan:
+    name: 🔑 Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full git history required for Gitleaks
+
+      - name: Run Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}  # Optional: only needed for org-level scans
+
+  # ---------------------------------------------------------------------------
+  # Job 2: Semgrep SAST — Static Application Security Testing
+  # Scans source code for security vulnerabilities and insecure patterns.
+  # ---------------------------------------------------------------------------
+  sast-scan:
+    name: 🔍 SAST Scan (Semgrep)
+    runs-on: ubuntu-latest
+    needs: secret-scan
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep SAST
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: >-
+            p/default
+            p/javascript
+            p/react
+            p/owasp-top-ten
+        env:
+          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}  # Optional: for Semgrep Cloud dashboard
+
+  # ---------------------------------------------------------------------------
+  # Job 3: SonarQube Code Quality Analysis
+  # Runs SonarQube analysis for code smells, bugs, and security hotspots.
+  # Requires: SONAR_TOKEN and SONAR_HOST_URL in GitHub Secrets.
+  # ---------------------------------------------------------------------------
+  code-quality:
+    name: 📊 Code Quality (SonarQube)
+    runs-on: ubuntu-latest
+    needs: sast-scan
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for accurate blame information
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run SonarQube scan
+        uses: SonarSource/sonarqube-scan-action@master
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+  # ---------------------------------------------------------------------------
+  # Job 4: Build, Test & Trivy Filesystem Scan
+  # Builds the React app and scans the source + dependencies for CVEs.
+  # ---------------------------------------------------------------------------
+  build-and-scan:
+    name: 🏗️ Build & Trivy FS Scan
+    runs-on: ubuntu-latest
+    needs: code-quality
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run npm audit
+        run: npm audit --audit-level=high || true  # Report vulnerabilities, don't block
+
+      - name: Build React application
+        run: npm run build
+        env:
+          REACT_APP_USE_MOCK_DATA: 'true'
+          REACT_APP_APP_NAME: 'Enterprise DevSecOps Platform'
+
+      - name: Install Trivy
+        run: |
+          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | gpg --dearmor | sudo tee /usr/share/keyrings/trivy.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update && sudo apt-get install trivy -y
+
+      - name: Run Trivy filesystem scan
+        run: |
+          trivy fs \
+            --severity HIGH,CRITICAL \
+            --exit-code 0 \
+            --format table \
+            . | tee trivy-fs-report.txt
+
+      - name: Upload Trivy FS scan report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-fs-report
+          path: trivy-fs-report.txt
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # Job 5: Docker Build & Trivy Image Scan
+  # Only runs on push to main (not on PRs).
+  # Builds the Docker image and scans it for OS + library vulnerabilities.
+  # ---------------------------------------------------------------------------
+  docker-scan:
+    name: 🐳 Docker Build & Trivy Image Scan
+    runs-on: ubuntu-latest
+    needs: build-and-scan
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --tag ${{ env.IMAGE_NAME }}:${{ github.sha }} \
+            --tag ${{ env.IMAGE_NAME }}:latest \
+            .
+
+      - name: Install Trivy
+        run: |
+          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | gpg --dearmor | sudo tee /usr/share/keyrings/trivy.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update && sudo apt-get install trivy -y
+
+      - name: Run Trivy image scan
+        run: |
+          trivy image \
+            --severity HIGH,CRITICAL \
+            --exit-code 0 \
+            --format table \
+            ${{ env.IMAGE_NAME }}:latest | tee trivy-image-report.txt
+
+      - name: Upload Trivy image scan report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-image-report
+          path: trivy-image-report.txt
+          retention-days: 30
+
+      # Push to DockerHub (only when DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets are set)
+      - name: Login to DockerHub
+        if: ${{ secrets.DOCKERHUB_USERNAME != '' }}
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push image to DockerHub
+        if: ${{ secrets.DOCKERHUB_USERNAME != '' }}
+        run: |
+          docker tag ${{ env.IMAGE_NAME }}:latest \
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          docker tag ${{ env.IMAGE_NAME }}:latest \
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:latest
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:latest

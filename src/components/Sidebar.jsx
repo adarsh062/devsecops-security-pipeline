@@ -3,7 +3,9 @@ import { Stack } from "@mui/material";
 
 import { categories } from "../utils/constants";
 
-const Categories = ({ selectedCategory, setSelectedCategory }) => (
+// Sidebar navigation — lists DevSecOps pipeline categories.
+// Active category is highlighted; clicking a category updates the feed.
+const Sidebar = ({ selectedCategory, setSelectedCategory }) => (
   <Stack
     direction="row"
     sx={{
@@ -17,12 +19,17 @@ const Categories = ({ selectedCategory, setSelectedCategory }) => (
         className="category-btn"
         onClick={() => setSelectedCategory(category.name)}
         style={{
-          background: category.name === selectedCategory && "#FC1503",
+          background: category.name === selectedCategory ? "#238636" : "transparent",
           color: "white",
         }}
         key={category.name}
       >
-        <span style={{ color: category.name === selectedCategory ? "white" : "blue", marginRight: "15px" }}>
+        <span
+          style={{
+            color: category.name === selectedCategory ? "white" : "#58a6ff",
+            marginRight: "15px",
+          }}
+        >
           {category.icon}
         </span>
         <span style={{ opacity: category.name === selectedCategory ? "1" : "0.8" }}>
@@ -33,4 +40,4 @@ const Categories = ({ selectedCategory, setSelectedCategory }) => (
   </Stack>
 );
 
-export default Categories;
+export default Sidebar;

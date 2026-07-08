@@ -1,0 +1,66 @@
+# =============================================================================
+# Gitleaks Configuration — Enterprise DevSecOps Platform
+# =============================================================================
+# This file configures Gitleaks secret scanning behavior.
+# Reference: https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
+# =============================================================================
+
+title = "Enterprise DevSecOps Platform — Gitleaks Config"
+
+[extend]
+# Extend the default Gitleaks ruleset with project-specific rules
+useDefault = true
+
+# =============================================================================
+# Allowlist — Known safe values that should not be flagged as secrets
+# =============================================================================
+[allowlist]
+  description = "Known safe placeholder values used in documentation and examples"
+
+  # Allow placeholder strings commonly used in documentation
+  regexes = [
+    # Safe demo/placeholder values used in documentation
+    '''your-sonarqube-token-here''',
+    # Placehold.co image URLs (used for demo thumbnails, not real secrets)
+    '''placehold\.co''',
+    # EC2 placeholder IP in documentation
+    '''<EC2-Public-IP>''',
+  ]
+
+  # Paths to exclude from scanning
+  paths = [
+    # Build output (not committed, but safe to exclude)
+    '''build/''',
+    # Package lock files contain checksums that can look like secrets
+    '''package-lock\.json''',
+    # Test fixtures
+    '''__tests__/fixtures/''',
+  ]
+
+# =============================================================================
+# Custom Rules — Project-specific secret patterns
+# =============================================================================
+
+[[rules]]
+  id          = "aws-access-key"
+  description = "AWS Access Key ID"
+  regex       = '''(?i)(aws_access_key_id|aws-access-key-id)\s*[=:]\s*["\']?([A-Z0-9]{20})["\']?'''
+  tags        = ["aws", "credentials", "high-severity"]
+
+[[rules]]
+  id          = "aws-secret-key"
+  description = "AWS Secret Access Key"
+  regex       = '''(?i)(aws_secret_access_key|aws-secret-access-key)\s*[=:]\s*["\']?([a-zA-Z0-9/+]{40})["\']?'''
+  tags        = ["aws", "credentials", "critical"]
+
+[[rules]]
+  id          = "sonarqube-token"
+  description = "SonarQube authentication token"
+  regex       = '''(?i)(sonar[_-]token|sonarqube[_-]token)\s*[=:]\s*["\']?([a-f0-9]{40})["\']?'''
+  tags        = ["sonarqube", "credentials", "high-severity"]
+
+[[rules]]
+  id          = "dockerhub-token"
+  description = "DockerHub access token"
+  regex       = '''(?i)(dockerhub[_-]token|docker[_-]password)\s*[=:]\s*["\']?([a-zA-Z0-9_-]{20,})["\']?'''
+  tags        = ["docker", "credentials", "high-severity"]

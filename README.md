@@ -1,963 +1,719 @@
-# DevSecOps pipeline project
------------------------------------------------------------------------------------
-![YouTube-Project drawio](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/647b6007-e8b9-4732-b6de-863835839562)
------------------------------------------------------------------------------------
+# 🛡️ Enterprise DevSecOps CI/CD Platform
 
-## Phase 1: Initial Setup 
-### Step 1: Install Terraform on the local machine
-- Here are some Installation steps for MacOS, Windows, Linux & Chocolatey package manager.
+[![CI Pipeline](https://github.com/adarsh062/devsecops-security-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/adarsh062/devsecops-security-pipeline/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Docker](https://img.shields.io/badge/Docker-Hub-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/adarsh062/devsecops-security-pipeline)
+[![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC?logo=terraform)](infrastructure/)
+[![SonarQube](https://img.shields.io/badge/Code_Quality-SonarQube-4E9BCD?logo=sonarqube)](sonar-project.properties)
+[![Security](https://img.shields.io/badge/Security-Gitleaks%20%7C%20Semgrep%20%7C%20Trivy-critical)](SECURITY.md)
 
-- [Install Terraform](https://developer.hashicorp.com/terraform/tutorials/aws-get-started/install-cli)
+---
 
- ### Step 2: Clone the GitHub Repository.
- - Clone this Git Repo on the locale machine.
-```bash
-https://github.com/darjidhruv26/DevSecOps-Pipeline.git
+A production-grade **DevSecOps CI/CD pipeline** demonstrating security-first software delivery practices. This project integrates industry-standard DevSecOps tooling into a fully automated pipeline that scans for secrets, performs static analysis, builds secure Docker images, and deploys to Kubernetes — with full observability through Prometheus and Grafana.
+
+> **Portfolio Project** — Built to demonstrate practical DevSecOps engineering skills for software engineering interviews. Every tool, every stage, and every configuration decision is intentional and explainable.
+
+> **Deployment Note** — This repository includes complete Infrastructure-as-Code and deployment configurations that can be used to provision AWS infrastructure and deploy the application. The Kubernetes (EKS) deployment steps should be executed after configuring AWS credentials and infrastructure. Docker images can be built locally or pushed to DockerHub after configuring Docker credentials.
+
+---
+
+## 📋 Table of Contents
+
+- [Project Overview](#-project-overview)
+- [Architecture](#-architecture)
+- [Technology Stack](#-technology-stack)
+- [CI/CD Pipeline Stages](#-cicd-pipeline-stages)
+- [Security Workflow](#-security-workflow)
+- [Infrastructure](#-infrastructure)
+- [Local Development](#-local-development)
+- [Full Deployment Guide](#-full-deployment-guide)
+- [Monitoring Setup](#-monitoring-setup)
+- [Project Structure](#-project-structure)
+- [Learning Outcomes](#-learning-outcomes)
+- [Interview Talking Points](#-interview-talking-points)
+- [Future Improvements](#-future-improvements)
+- [Cleanup](#-cleanup)
+
+---
+
+## 🎯 Project Overview
+
+This platform demonstrates the **DevSecOps lifecycle** — integrating security at every stage of the CI/CD pipeline rather than treating it as an afterthought. The pipeline follows a "shift-left" philosophy: security checks run as early as possible, failing fast when issues are detected.
+
+**What the pipeline does:**
+1. Developer pushes code → GitHub webhook triggers Jenkins
+2. Gitleaks scans git history for exposed secrets
+3. SonarQube analyzes code for quality and security issues
+4. Semgrep scans for OWASP Top 10 vulnerabilities
+5. Trivy scans the filesystem for dependency CVEs
+6. Docker builds a hardened multi-stage image
+7. Trivy scans the Docker image for OS-level vulnerabilities
+8. Kubernetes (EKS) deploys the application
+9. Prometheus + Grafana monitors cluster and application health
+10. Email notification delivers scan reports to the team
+
+---
+
+## 🏗️ Architecture
+
+### Full Pipeline Flow
+
+```mermaid
+flowchart TD
+    DEV([👨‍💻 Developer]) -->|git push| GH[GitHub Repository]
+
+    GH -->|Webhook| JENKINS[Jenkins CI/CD Server\nEC2 t2.large]
+    GH -->|GitHub Actions| GA[GitHub Actions\nCI Workflow]
+
+    subgraph SECURITY [" 🔒 Security Gates "]
+        GL[Gitleaks\nSecret Scanning]
+        SQ[SonarQube\nSAST + Code Quality]
+        SM[Semgrep\nOWASP Top 10]
+        TFS[Trivy\nFilesystem Scan]
+        TIS[Trivy\nImage Scan]
+    end
+
+    JENKINS --> GL --> SQ --> SM --> TFS
+
+    subgraph BUILD [" 🐳 Build & Publish "]
+        DB[Docker Build\nMulti-Stage]
+        DH[(DockerHub\nadarsh062/devsecops-security-pipeline)]
+    end
+
+    TFS --> DB --> TIS --> DH
+
+    subgraph DEPLOY [" ☸️ Kubernetes / EKS "]
+        EKS[AWS EKS Cluster\n3x t2.small nodes]
+        POD1[Pod: devsecops-security-pipeline]
+        POD2[Pod: devsecops-security-pipeline]
+        LB[AWS Load Balancer]
+    end
+
+    DH -->|kubectl apply| EKS
+    EKS --> POD1
+    EKS --> POD2
+    POD1 & POD2 --> LB
+
+    subgraph MONITOR [" 📊 Observability "]
+        PROM[Prometheus\nMetrics Collection]
+        GRAF[Grafana\nDashboards]
+        NE[Node Exporter\nSystem Metrics]
+    end
+
+    EKS -->|metrics| PROM
+    JENKINS -->|metrics| PROM
+    NE -->|system metrics| PROM
+    PROM --> GRAF
+
+    JENKINS -->|scan reports| EMAIL[📧 Email\nNotification]
+
+    subgraph IaC [" 🏗️ Infrastructure as Code "]
+        TF1[Terraform\njenkins-server]
+        TF2[Terraform\nmonitoring-server]
+    end
+
+    TF1 --> JENKINS
+    TF2 --> PROM
+
+    style SECURITY fill:#1a0a0a,stroke:#f85149,color:#f85149
+    style BUILD fill:#0a1a0a,stroke:#3fb950,color:#3fb950
+    style DEPLOY fill:#0a0a1a,stroke:#58a6ff,color:#58a6ff
+    style MONITOR fill:#1a1a0a,stroke:#d29922,color:#d29922
+    style IaC fill:#1a0a1a,stroke:#8b949e,color:#8b949e
 ```
-- Open this repository in the code editor.
-- Open the terminal and change the directory to `jenkins_terraform`.
+
+### AWS Infrastructure Diagram
+
+```mermaid
+graph TB
+    subgraph AWS ["☁️ AWS Cloud — ap-south-1"]
+        subgraph VPC ["🔒 Custom VPC (10.123.0.0/16)"]
+            subgraph PUBSUB ["Public Subnet (10.123.1.0/24)"]
+                JEC2["Jenkins Server\nt2.large\nJenkins + SonarQube + Docker\nGitleaks + Semgrep + Trivy"]
+                MEC2["Monitoring Server\nt2.medium\nPrometheus + Grafana\nNode Exporter"]
+            end
+            SG1["Security Group\nJenkins: 22,80,443,8080,9000,3000"]
+            SG2["Security Group\nMonitoring: 22,80,443,9090,9100,3000"]
+        end
+
+        IGW["Internet Gateway"]
+        RT["Route Table"]
+
+        subgraph EKS ["AWS EKS Cluster"]
+            N1["Worker Node 1\nt2.small"]
+            N2["Worker Node 2\nt2.small"]
+            N3["Worker Node 3\nt2.small"]
+        end
+
+        ALB["Application\nLoad Balancer"]
+        S3["S3 Bucket\nTerraform State"]
+        IAM["IAM Role\nEC2 Admin Access"]
+    end
+
+    IGW --> RT
+    RT --> PUBSUB
+    JEC2 --- SG1
+    MEC2 --- SG2
+    EKS --> ALB
+    IAM --> JEC2
+    JEC2 --> S3
+
+    style JEC2 fill:#161b22,stroke:#238636,color:#f0f6fc
+    style MEC2 fill:#161b22,stroke:#d29922,color:#f0f6fc
+    style EKS fill:#0d1117,stroke:#58a6ff,color:#f0f6fc
+```
+
+---
+
+## 🛠️ Technology Stack
+
+| Category | Tool | Version | Purpose |
+|----------|------|---------|---------|
+| **CI/CD** | Jenkins | LTS | Primary CI/CD orchestration |
+| **CI/CD** | GitHub Actions | — | Parallel CI pipeline, PR security gates |
+| **IaC** | Terraform | ~5.0 | AWS infrastructure provisioning |
+| **Containerization** | Docker | Latest | Multi-stage image builds |
+| **Orchestration** | Kubernetes (EKS) | Latest | Production deployment |
+| **Package Manager** | Helm | 3.x | Prometheus stack on EKS |
+| **Secret Scanning** | Gitleaks | 8.18.4 | Detect secrets before code execution |
+| **SAST** | SonarQube | LTS Community | Code quality + security hotspots |
+| **SAST** | Semgrep | Latest | OWASP Top 10, security patterns |
+| **Container Security** | Trivy | Latest | CVE scanning: FS + Docker images |
+| **Monitoring** | Prometheus | 2.47.1 | Metrics collection and alerting |
+| **Visualization** | Grafana | Latest | Dashboards and observability |
+| **Application** | React + Node.js | 18 / 20 | Frontend demo application |
+| **Web Server** | nginx | Alpine | Production static file serving |
+
+---
+
+## 🔄 CI/CD Pipeline Stages
+
+Both Jenkins and GitHub Actions run equivalent security gates. Jenkins is the primary deployment pipeline; GitHub Actions provides parallel CI for every pull request.
+
+### Jenkins Pipeline (`Jenkinsfile`)
+
+| # | Stage | Tool | What Happens | Output |
+|---|-------|------|-------------|--------|
+| 1 | Clean Workspace | Jenkins | Remove stale files from prior builds | Clean workspace |
+| 2 | Checkout | Git | Clone repository | Source code |
+| 3 | Gitleaks Secret Scan | Gitleaks | Scan full git history for secrets | `gitleaks-report.json` |
+| 4 | SonarQube Analysis | SonarQube | SAST: bugs, vulnerabilities, code smells | SonarQube dashboard |
+| 5 | Quality Gate | SonarQube | Block if quality criteria not met | Pass/Fail |
+| 6 | Install Dependencies | npm | Install packages, run `npm audit` | `node_modules/` |
+| 7 | Semgrep SAST | Semgrep | OWASP Top 10 + JS security patterns | `semgrep-report.json` |
+| 8 | Trivy FS Scan | Trivy | Scan source + dependencies for CVEs | `trivy-fs-report.txt` |
+| 9 | Docker Build & Push | Docker | Multi-stage build → push to DockerHub | Tagged image |
+| 10 | Trivy Image Scan | Trivy | Scan Docker image for OS-level CVEs | `trivy-image-report.txt` |
+| 11 | Deploy to Kubernetes | kubectl | Apply manifests to EKS cluster | Running pods |
+| — | Email Notification | Jenkins | Send reports to team (always runs) | Email with attachments |
+
+### GitHub Actions CI (`.github/workflows/ci.yml`)
+
+Runs on every push and PR:
+
+```
+secret-scan → sast-scan → code-quality → build-and-scan → docker-scan
+  Gitleaks      Semgrep      SonarQube      npm + Trivy FS    Docker + Trivy
+```
+
+---
+
+## 🔐 Security Workflow
+
+Security is implemented at **three layers**:
+
+### Layer 1: Code Security (Pre-Build)
+
+```
+Developer Commit
+    ↓
+Gitleaks     → Scans entire git history for secrets, API keys, tokens
+SonarQube    → Detects vulnerabilities, SQL injection risks, XSS patterns
+Semgrep      → Checks against OWASP Top 10 and JS-specific security rules
+npm audit    → Lists known CVEs in npm packages
+```
+
+### Layer 2: Container Security (Build)
+
+```
+Docker Build (multi-stage)
+    ↓
+node:20-alpine builder  → Minimal base image, no unnecessary packages
+nginx:alpine production → Final image contains only nginx + static files (~25MB)
+Trivy FS Scan           → Scans source code and dependency tree for CVEs
+Trivy Image Scan        → Scans final Docker image for OS-level vulnerabilities
+```
+
+### Layer 3: Infrastructure Security
+
+```
+Terraform IAM          → EC2 IAM role, least-privilege principle
+Security Groups        → Only required ports open, documented per port
+Kubernetes Manifests   → Non-root container user, resource limits, health probes
+.gitignore             → Prevents committing .env, tfstate, kubeconfig, scan reports
+Gitleaks               → Enforces no-secret policy in every CI run
+```
+
+---
+
+## 🏛️ Infrastructure
+
+> This repository includes complete Infrastructure-as-Code configurations. Provision AWS infrastructure by following the [Full Deployment Guide](#-full-deployment-guide) after configuring your AWS credentials.
+
+### Jenkins Server (EC2)
+Provisioned by Terraform in `infrastructure/jenkins-server/`:
+
+| Resource | Value |
+|----------|-------|
+| Instance Type | `t2.large` (minimum — SonarQube requires 4GB RAM) |
+| Storage | 30 GB gp3 |
+| OS | Ubuntu 22.04 LTS |
+| Ports | 22 (SSH), 8080 (Jenkins), 9000 (SonarQube), 3000 (App) |
+
+**Auto-installed by `install_jenkins.sh`:** Jenkins, Docker, SonarQube (container), Trivy, Gitleaks, Semgrep, Terraform, kubectl, eksctl, AWS CLI, Helm
+
+### Monitoring Server (EC2)
+Provisioned by Terraform in `infrastructure/monitoring-server/`:
+
+| Resource | Value |
+|----------|-------|
+| Instance Type | `t2.medium` |
+| Storage | 20 GB gp3 |
+| Ports | 9090 (Prometheus), 3000 (Grafana), 9100 (Node Exporter) |
+
+**Auto-installed by `install.sh`:** Prometheus 2.47.1, Node Exporter 1.6.1, Grafana
+
+### EKS Cluster (Configuration)
+
 ```bash
-cd jenkins_terraform
- ```
-- The `terraform init` command initializes a working directory for Terraform configuration files.
+eksctl create cluster \
+  --name devsecops-security-pipeline-cluster \
+  --region ap-south-1 \
+  --node-type t2.small \
+  --nodes 3
+```
+
+---
+
+## 💻 Local Development
+
+The fastest way to run this project locally — **no AWS account needed**.
+
+### Prerequisites
+
+- Docker Desktop
+- Node.js 20+
+
+### Quick Start (3 Commands)
+
 ```bash
+# 1. Clone the repository
+git clone https://github.com/adarsh062/devsecops-security-pipeline.git
+cd devsecops-security-pipeline
+
+# 2. Set up environment variables
+cp .env.example .env
+
+# 3. Start the app and SonarQube locally
+docker compose up -d
+```
+
+**Access services:**
+- App: `http://localhost:3000`
+- SonarQube: `http://localhost:9000` (admin / admin)
+
+### Run Without Docker
+
+```bash
+npm install
+npm start
+# App runs at http://localhost:3000 with mock data — no API key needed
+```
+
+---
+
+## 🚀 Full Deployment Guide
+
+### Phase 1: Provision Infrastructure with Terraform
+
+**Before running:** Create an S3 bucket for Terraform state and update `infrastructure/jenkins-server/backend.tf` with your bucket name.
+
+```bash
+# Create S3 bucket for Terraform state (once)
+aws s3 mb s3://your-terraform-state-bucket --region ap-south-1
+
+# Jenkins + SonarQube Server
+cd infrastructure/jenkins-server
+
+# Review and update variables.tf with your AMI ID and key pair name
 terraform init
-```
-- The `Terraform plan` command compares the current state of resources with the desired state and generates a plan of action.
-```bash
 terraform plan
-```
-- The `Terraform apply` command executes the actions proposed in a Terraform plan. It is used to deploy infrastructure.
-```bash
-terrafrom apply
-```
-
-![terraforn apply](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/c68d9909-efe0-48c2-9350-58296ebd843b)
-
-- There is one file `install_jenkins.sh` puts all commands for installing `jdk`,`Jenkins`, `Docker`, `SonarQube`, `trivy`, `aws cli`,`kubectl` and `eksctl`in this directory.
-- So that, when Terraform provisions all resources at that time all the tools will install automatically on EC2.
-   
-![aws ec2](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/f76bda08-fa79-4f42-bf42-49ed854e26de)
-
-- Go to EC2 Instance details and connect with ssh or Putty.
-- run all commands --
-
-```bash
-jenkins --version
-docker --version
-trivy --version
-aws --version
-kubectl version --client
-eksctl version
-```
-
-- Also `SonarQube` is running in a Docker container.
-- To check this run `docker ps` and see sonarqube docker container is running.
-- After that, access SonarQube in a web browser using public IP of your EC2 instance.
-
-  `<EC2-Public-IP:9000>`
-- After, Popup one massage for `Username` and `Password`.
-- Username: `admin`
-- password: `admin`
-
-### SonarQube Dashboard
-![3](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/e5fe5174-eb13-4d71-bc4c-bc19dbcad04d)
-
-- Access Jenkins in a web browser using EC2 public IP.
- 
-  `<EC2-Public-IP:8080>`
-  
-- Unlock Jenkins
-- Run this below command.
-  
-```bash
-sudo cat /var/lib/jenkins/secrets/initialAdminPassword
-```
-
-- Run this command, After that you will see the Administrator password
-- Copy and paste pop message and local in a notepad.
-  
-![jenkins Unlock](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/00bc29db-db91-4faa-ac23-215126524445)
-
-- Now, Install the suggested plugins.
-- Jenkins will now get installed and install all the libraries.
-- After, Create an admin user (Optional step)
-  
-### Jenkins Dashboard
-![4](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/c83c71f5-13b0-44ca-9b05-5c1dc6e5b9dd)
-
-### Install Necessary Plugins in Jenkins:
-- Goto Manage Jenkins -> Plugins -> Available Plugins ->
-  Install the below plugins
-1. `Eclipse Temurin Installer`
-2. `SonarQube Scanner`
-3. `Sonar Quality Gates`
-4. `Quality Gates`
-5. `NodeJS`
-6. `Docker`
-7. `Docker Commons`
-8. `Docker Pipeline`
-9. `Docker API`
-10. `docker-build-step`
-And then click `Install`
-
-![5](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/8848203b-1234-4023-ae8d-2613421246b5)
-
-### Configure Java JDK, NodeJs, SonarQube Scanner and Docker in Jenkins Global tool Configuretion.
-
-- Goto Manage Jenkins -> Tools -> Install JDK(17), NodeJs(16), SonarQube Scanner and Docker.
-  
-![install JDK17](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/69e7f97d-e3e0-444b-a0ae-ab105b6afe3d)
-
-![install Nodejs16](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/fc5df70f-3cc6-4ee4-8fc0-b5eecc1881b4)
--> Click on Apply and Save
-
-### Configure Sonar Server in Manage Jenkins
-
-- Goto SonarQube Dashboard home page
-- Click on Administration -> Security -> Users -> Click on Tokens and Update Token -> Give it a name -> Generate Token.
-  
-![sonar 1](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/782b76f4-864c-4404-b218-bcc186f968ee)
-
-- Click on Generate Token
-- Copy Token
-  
-![sonar token](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/90a0adc3-95a4-409f-8b34-7c9f7ab720d8)
-
-- Goto Jenkins Dashboard -> Manage Jenkins -> Credentials -> Add Secret Text
-  
-![cred sonar jen](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/21590c55-03bc-471c-ab75-2518f59b8513)
-
-- Now, go to Dashboard -> Manage Jenkins -> System and Add SoanarQube server credentials
-- Name: `SonarQube-Server`,
-- Server URL: `http://<EC2-Public-IP:9000>`
-- Server authentication token: `SonarQube-Token`
-
-Click on Apply and Save
-
-### Create a Quality gate
-
-- Goto SonarQube dashboard and Click on Quality Gates
-- Click on Create -> name `SonarQube-Quality-Gate` -> Save
-  
-![sonar quality gate](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/0e9a7e01-08bb-471c-8d7d-b1c2a06ac334)
-
-### Now create a webhook between SonarQube and Jenkins
-
-- Goto SonarQube dashboard -> Administration -> Configuration -> Webhooks -> Click on `create`
-- Name: `jenkins`
-- URL: `http://<ec2-public-ip:8080>/sonarqube-webhook/`
-- And click on `Create`
-                         
-![sonar webhook](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/29edb5b3-a3e9-4680-ba01-8be77d068999)
-
-### Create a project on the SonarQube server
-
-- Goto SonarQube dashboard -> click on `Manually`
-- Create a project
-- Project display name: `Youtube-CICD`
-- Project key name: `Youtube-CICD`
-- Main branch name: `main`
-- Click on Set-up
-  
-![sonar project](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/38e192ed-505a-4787-891b-13e53bc9b7bf)
-
-- Now you can see Analyze your project page
-  
-![Sonar project token](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/60b83ec4-df8b-4eea-80aa-f27c8b48846e)
-
-- Click on `Generate` -> Continue -> Other (for JS, TS, Go, Python, PHP,...) -> OS `Linux`
--> Copy commands for the script.
-
-## Create a Jenkins pipeline
-
-- Goto Jenkins dashboard -> click on +New Item
-- Job Name: `Youtube-CICD`
-- Click on Pipeline -> OK
-
-### Configuration
-
-- Click on Discard old builds -> Max# build to keep `2`
-- Now apply & save this script
-- Click on Build Now
-  
-```bash
-pipeline{
-    agent any
-    tools{
-        jdk 'jdk17'
-        nodejs 'node16'
-    }
-    environment {
-        SCANNER_HOME=tool 'sonar-scanner'
-    }
-    stages {
-        stage('clean workspace'){
-            steps{
-                cleanWs()
-            }
-        }
-        stage('Checkout from Git'){
-            steps{
-                git branch: 'main', url: 'https://github.com/darjidhruv26/YouTube-DevSecOps.git'
-            }
-        }
-        stage("Sonarqube Analysis "){
-            steps{
-                withSonarQubeEnv('SonarQube-Server') {
-                    sh ''' $SCANNER_HOME/bin/sonar-scanner -Dsonar.projectName=Youtube-CICD \
-                    -Dsonar.projectKey=Youtube-CICD '''
-                }
-            }
-        }
-        stage("quality gate"){
-           steps {
-                script {
-                    waitForQualityGate abortPipeline: false, credentialsId: 'SonarQube-Token' 
-                }
-            } 
-        }
-        stage('Install Dependencies') {
-            steps {
-                sh "npm install"
-            }
-        }
-        stage('TRIVY FS SCAN') {
-            steps {
-                sh "trivy fs . > trivyfs.txt"
-            }
-        }
-     }
-  }
-}
-
-```
-
-### 1st pipeline output
-
-![jenkins 1 pipeline](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/b9b54709-7d75-46f6-a232-418a88e79eab)
-
-### SonarQube scan output
-
-![sonar dashbord af pip](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/70757b9b-1af0-4405-b6e5-d8e8cdc11dc4)
-
-### Set the Trigger
-
-Got to Jenkins
-- Pipeline -> Configuration
-- Click on `GitHub Project` -> Select `GitHub project URL`
-- And Build Triggers -> select `GitHub hook trigger for GITScm polling`
-- Now go to the Repository settings -> Webhooks -> Add webhook -> add Payload URL `http://<jenkins-ec2-public-ip:8080>/github-webhook/` -> `Add webhook`.
-  
-## Docker Image Build and Push
-
-### Create DockerHub access token
-
-- Goto DockerHub -> My Account -> Security -> Create a New access token and save it.
-  
-### Add DockerHub Credentials
-
-- Goto Jenkins Dashboard -> Manage Jenkins -> Manage Credentials
-- Click on `System` and then `Global Credentials`.
-- Click on `Add Credentials` -> `Secret text` -> Enter your DockerHub credentials (`Username` & `Password`)
-- And Save it.
-
-## Create an API key from RapidAPI
-
-### - [Rapid API](https://rapidapi.com/hub)
-
-- Create an account
-
-![rapidapi](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/5575da39-ec82-48e8-ab6d-4466dee6e698)
-
-- Now in the search bar search for YouTube and select YouTube v3
-- Copy API and use it in the file.
-  ```bash
-  docker build --build-arg REACT_APP_RAPID_API_KEY=<API-KEY> -t ${imageName} .
-  ```
-![Api](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/b9efed7d-b702-4a5e-b801-5e85035d6904)
-
-- Now add Docker Build and Push commands in the pipeline script.
-  
-```
-pipeline{
-    agent any
-    tools{
-        jdk 'jdk17'
-        nodejs 'node16'
-    }
-    environment {
-        SCANNER_HOME=tool 'sonar-scanner'
-    }
-    stages {
-        stage('clean workspace'){
-            steps{
-                cleanWs()
-            }
-        }
-        stage('Checkout from Git'){
-            steps{
-                git branch: 'main', url: 'https://github.com/darjidhruv26/YouTube-DevSecOps.git'
-            }
-        }
-        stage("Sonarqube Analysis "){
-            steps{
-                withSonarQubeEnv('SonarQube-Server') {
-                    sh ''' $SCANNER_HOME/bin/sonar-scanner -Dsonar.projectName=Youtube-CICD \
-                    -Dsonar.projectKey=Youtube-CICD '''
-                }
-            }
-        }
-        stage("quality gate"){
-           steps {
-                script {
-                    waitForQualityGate abortPipeline: false, credentialsId: 'SonarQube-Token' 
-                }
-            } 
-        }
-        stage('Install Dependencies') {
-            steps {
-                sh "npm install"
-            }
-        }
-        stage('TRIVY FS SCAN') {
-            steps {
-                sh "trivy fs . > trivyfs.txt"
-            }
-        }
-        stage("Docker Build & Push"){
-            steps{
-                script{
-                   withDockerRegistry(credentialsId: 'dockerhub', toolName: 'docker'){   
-                       sh "docker build --build-arg REACT_APP_RAPID_API_KEY=a578815c0fmsh92bed2dp1b322c4b3260 -t youtube ."
-                       sh "docker tag youtube dhruvdarji123/youtube:latest "
-                       sh "docker push dhruvdarji123/youtube:latest "
-                    }
-                }
-            }
-        }
-        stage("TRIVY Image Scan"){
-            steps{
-                sh "trivy image dhruvdarji123/youtube:latest > trivyimage.txt" 
-            }
-         }
-       }
-    }
-}
-
-```
-- Click Apply and Save
-- Click Build Now
-
- ## second pipeline output
- 
-![jenkins 2 pipeline af docker push](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/df43132f-f73f-48bb-86f3-ee5f0c0c418c)
-
-## DockerHub output
-
-![docker hub](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/03eee3e3-6ed6-4881-a4d4-dd579a9bbc7e)
-
-# Setup Prometheus and Grafana for monitoring
-
-- For installing Prometheus and Grafana go to the `monitoring-server` directory
-
-```bash
-cd monitoring-server
-```
-- The `terraform init` command initializes a working directory for Terraform configuration files.
-```bash
-terraform init
-```
-- The `Terraform plan` command compares the current state of resources with the desired state and generates a plan of action.
-```bash
-terraform plan
-```
-- The `Terraform apply` command executes the actions proposed in a Terraform plan. It is used to deploy infrastructure.
-```bash
 terraform apply
 ```
 
-![monitoring server](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/0ddf4ae0-447e-4796-9cae-86d92d9ecc7f)
-
-- Now copy the EC2 instance public IP and connect via putty.
-- After connection run `sudo apt update` command.
-
-### Now check Prometheus status
-
-- For that, Run this command
-  
-```bash
-sudo systemctl status prometheus
+After apply, note the outputs:
+```
+jenkins_url      = "http://<IP>:8080"
+sonarqube_url    = "http://<IP>:9000"
+ssh_command      = "ssh -i EC2-key.pem ubuntu@<IP>"
 ```
 
-![promethuse](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/09b5bceb-bf41-47b2-90d4-b8628f5da499)
-
-- Check `<EC2-public-ip:9090>`
-  
-![prometuse 1](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/8e844446-1c97-4714-9f89-3ed75ba7be06)
-
-### Now check the Grafana Server status
-
 ```bash
-sudo systemctl status grafana-server
+# Monitoring Server
+cd infrastructure/monitoring-server
+terraform init
+terraform apply
 ```
 
-![grafana server](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/dba92ed9-ba6d-4102-a920-d786832a5a6b)
+> ⏱️ The EC2 `user_data` script takes 5–10 minutes to complete all tool installations. Monitor progress:
+> ```bash
+> ssh -i EC2-key.pem ubuntu@<IP>
+> sudo tail -f /var/log/cloud-init-output.log
+> ```
 
-- Access Grafana web Interface on `<EC2-Public-IP:3000>`
-  
-![Grafana dashbord](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/3c63a4b0-9e45-4db7-aca8-dcd9d7e70fdb)
+---
 
-### Now check Node_exporter status
+### Phase 2: Configure Jenkins
+
+**Step 1 — Unlock Jenkins**
+```bash
+sudo cat /var/lib/jenkins/secrets/initialAdminPassword
+```
+Access Jenkins at `http://<EC2-IP>:8080`, paste the password, install suggested plugins.
+
+**Step 2 — Install Required Plugins**
+
+`Manage Jenkins → Plugins → Available Plugins`:
+
+| Plugin | Purpose |
+|--------|---------|
+| Eclipse Temurin Installer | JDK 17 auto-install |
+| NodeJS | Node.js 16 |
+| SonarQube Scanner | SonarQube integration |
+| Sonar Quality Gates | Quality gate enforcement |
+| Docker / Docker Pipeline | Docker build + push |
+| Kubernetes CLI | EKS deployment |
+| Email Extension | Scan report notifications |
+| Prometheus metrics | Jenkins → Prometheus scraping |
+
+**Step 3 — Configure Global Tools**
+
+`Manage Jenkins → Tools`:
+- JDK: Name `jdk17`, install Temurin 17
+- NodeJS: Name `node16`, version 16
+- SonarQube Scanner: Name `sonar-scanner`
+- Docker: Name `docker`
+
+**Step 4 — Add Credentials**
+
+`Manage Jenkins → Credentials → Global → Add Credentials`:
+
+| ID | Type | Value |
+|----|------|-------|
+| `SonarQube-Token` | Secret text | SonarQube user token |
+| `dockerhub` | Username/Password | DockerHub: `adarsh062` + access token |
+| `kubernetes` | Secret file | Contents of `~/.kube/config` from EKS |
+| `mail` | Username/Password | Gmail address + App Password |
+
+**Step 5 — Configure SonarQube**
+
+1. Access SonarQube at `http://<Jenkins-EC2-IP>:9000` (admin / admin → change password)
+2. Generate token: `Administration → Security → Users → Tokens`
+3. In Jenkins: `Manage Jenkins → System → SonarQube servers`
+   - Name: `SonarQube-Server`
+   - URL: `http://<Jenkins-EC2-IP>:9000`
+   - Token: select `SonarQube-Token`
+4. Create project key: `devsecops-security-pipeline`
+5. Create webhook: `SonarQube → Administration → Webhooks → Create`
+   - URL: `http://<Jenkins-IP>:8080/sonarqube-webhook/`
+
+**Step 6 — Create the Jenkins Pipeline**
+
+`Jenkins Dashboard → New Item → Pipeline`:
+- Name: `devsecops-security-pipeline`
+- Pipeline Definition: Pipeline script from SCM
+- SCM: Git → `https://github.com/adarsh062/devsecops-security-pipeline.git`
+- Script Path: `Jenkinsfile`
+- GitHub webhook: `http://<Jenkins-IP>:8080/github-webhook/`
+
+---
+
+### Phase 3: Create EKS Cluster
+
+> Run from the Jenkins EC2 instance — it has kubectl, eksctl, and AWS CLI pre-installed.
 
 ```bash
-sudo systemctl status node_exporter
+# Attach IAM role to EC2 first (see Terraform outputs for instance ID)
+# Then create the EKS cluster (~15 minutes)
+eksctl create cluster \
+  --name devsecops-security-pipeline-cluster \
+  --region ap-south-1 \
+  --node-type t2.small \
+  --nodes 3
+
+# Verify nodes are ready
+kubectl get nodes
+
+# Save kubeconfig as Jenkins credential
+cat ~/.kube/config
+# Copy content → save as secret.txt → upload to Jenkins as 'kubernetes' secret file
 ```
 
-![node-expo](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/e5ea7a84-838b-4626-9fbf-a6b3517b6ca9)
+The `k8s/deployment.yml` references `adarsh062/devsecops-security-pipeline:latest`. Build and push the image first (or let the Jenkins pipeline handle it on the first run).
 
+---
 
-![prometuse target](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/06fc4791-665d-4cf4-8114-ae562449eb79)
+### Phase 4: Configure Monitoring
 
-- Now go to the terminal and run this command
-  
+**SSH into monitoring server and configure Prometheus:**
+
 ```bash
-cd /etc/prometheus/
+sudo nano /etc/prometheus/prometheus.yml
 ```
-- list of all files
-  
-```bash
-ls
-```
-### Configure Prometheus Plugin Integration:
-- Prometheus Configuration:
-To configure Prometheus to scrape metrics from Node Exporte, You need to modify the `prometheus.yml` file.
-- run this command to open `prometheus.yml` in `nano` editor.
-  
-```bash
-sudo nano prometheus.yml
-```
-- modify like this.
-  
-```bash
+
+Add these scrape jobs:
+
+```yaml
+scrape_configs:
   - job_name: 'node_exporter'
     static_configs:
-      - targets: ['IP-Address:9100']
-```
-![nodemode config](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/1198185d-addb-449a-ad25-8f609c017034)
+      - targets: ['<MONITORING-SERVER-IP>:9100']
 
-- Check the validity of the configuration file:
-  
-```bash
-promtool check config /etc/prometheus/prometheus.yml
-```
-
-![prom indentetion](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/2699cd2c-949c-4f15-b9cd-d070e2f86f5e)
-
-- Reload the Prometheus configuration without restarting
-  
-```bash
-curl -X POST http://localhost:9090/-/reload
-```
-- Now you can access Prometheus targets at:
-  
-![node-exporter dash](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/28801d50-a4ee-4958-acbe-be36a25277f7)
-
-### Add Prometheus Data Source
-
-To visualize metrics, You need to add a data source.
-- Click on the gear icon (⚙️) in the left sidebar to open the "Configuration" menu.
-- Select "Data Sources."
-- Click on the "Add data source" button.
-- Choose "Prometheus" as the data source type.
-- In the "HTTP" section:
-    - Set the "URL" to (`http://<Ec2-public-ip:9090`) (assuming Prometheus is running on the same server).
-    - Click the `Save & Test` button to ensure the data source is working.
-
-![graf con pro](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/3a46b613-ff50-4076-9678-f756536e9bac)
-
-### Import a Dashboard
-To make it easier to view metrics, you can import a pre-configured dashboard. Follow these steps:
-- Click on the `+` (plus) icon in the left sidebar to open the `Create` menu.
-- Select `Dashboard`.
-- Click on the `Import` dashboard option.
-- Enter the dashboard code you want to import (e.g., code `1860`).
-- Click the `Load` button.
-- Select the data source you added (Prometheus) from the dropdown.
-- Click on the `Import` button.
-
-You should now have a Grafana dashboard set up to visualize metrics from Prometheus.
-
-Grafana is a powerful tool for creating visualizations and dashboards, and you can further customize it to suit your specific monitoring needs.
-
-That's it! You've successfully installed and set up Grafana to work with Prometheus for monitoring and visualization.
-
-![Grafana dashbord af node](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/4bf1f002-6dbd-4100-88a0-a38b8ffb3ee6)
-
-### Configure Prometheus Plugin Integration for Jenkins
-
-Integrate Jenkins with Prometheus to monitor the CI/CD pipeline.
-- Goto Manage Jenkins -> Plugins -> Available Plugins -> `Prometheus metrics` -> Install
-- Restart Jenkins
-- After that, go to Manage Jenkins -> System -> Prometheus
-- Configuration `Path`: Prometheus
-- Default Namespace: `default`
-- Collecting metrics period in seconds `120`
-- Job attribute name: `jenkins_job`
-- Click on apply and save
-   
-### Prometheus Configuration:
-
- To configure Prometheus to scrape metrics from Jenkins, You need to modify the `prometheus.yml` file.
-- run this command to open `prometheus.yml` in `nano` editor.
-  
-```bash
-cd /etc/prometheus/ & $ sudo nano prometheus.yml
-```
-
-```bash
-- job_name: 'jenkins'
+  - job_name: 'jenkins'
     metrics_path: '/prometheus'
     static_configs:
-      - targets: ['IP-Address:8080']
+      - targets: ['<JENKINS-EC2-IP>:8080']
 ```
-![promet jenkins](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/db40d086-1f63-4f95-8332-5ab3b47c01e0)
 
-Make sure to replace <your-jenkins-ip> and <your-jenkins-port> with the appropriate values for your Jenkins setup.
-
-Check the validity of the configuration file:
 ```bash
+# Validate config
 promtool check config /etc/prometheus/prometheus.yml
-```
-Reload the Prometheus configuration without restarting:
-```bash
+
+# Reload Prometheus (no restart needed)
 curl -X POST http://localhost:9090/-/reload
 ```
 
-![prom jen 1](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/e4639c48-6c11-4325-912f-bce8f9abf3d7)
+**Configure Grafana** at `http://<MONITORING-IP>:3000` (admin / admin):
 
-### Import a Dashboard
-To make it easier to view metrics, you can import a pre-configured dashboard. Follow these steps:
-- Click on the `+` (plus) icon in the left sidebar to open the `Create` menu.
-- Select `Dashboard`.
-- Click on the `Import` dashboard option.
-- Enter the dashboard code you want to import (e.g., code `9964`).
-- Click the `Load` button.
-- Select the data source you added (Prometheus) from the dropdown.
-- Click on the `Import` button.
+1. Add data source: Prometheus → URL: `http://localhost:9090`
+2. Import dashboards:
 
-![Grafana jenkins dashbord](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/66f6ed48-85a2-4d23-a045-6a2114272eb4)
+| Dashboard | ID | Shows |
+|-----------|----|-------|
+| Node Exporter Full | `1860` | CPU, memory, disk, network |
+| Jenkins Performance | `9964` | Build metrics, job durations |
+| Kubernetes Pods | `15760` | Pod health, restarts, resources |
+| EKS Cluster | `17119` | Cluster-level metrics |
 
-## Setup Email Notification through Jenkins
+---
 
-- Install `Email Extension Plugin` in Jenkins
-- Go to your Gmail and Click on Profile
-- Then click on Manage Your Google Account -> click on the security tab on the left side panel you will get this page(provide mail password).
-- 2-step verification should be enabled.
-- Search for the app in the search bar you will get app passwords like the below image
-  
-![Email](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/e9d1729b-40d5-44f0-9c97-f64b4add8816)
+## 📊 Monitoring Setup
 
-- Click on Generate and copy the password.
+### Prometheus on EKS (Helm)
 
-- Once the plugin is installed in Jenkins,
-- click on manage Jenkins --> configure system there under the E-mail Notification section configure the details.
-- E-mail Notification
-- SMTP server: `smtp.gmail.com`
-- Check `Use SMTP Authentication` and give your `Email and password`.
-- Check `Use SSL`
-- SMTP port: `465`
-- Then, Click on Apply and Save
-
-- After that, Click on Manage Jenkins -> credentials and add your `mail username` and generated `password` -> ID: `mail` -> Description: `mail`.
-Now under the `Extended E-mail Notification` section configure the details.
-- SMTP server: `smtp.gmail.com`
-- SMTP Port: `465`
-- Advanced ^
-  - Credentials
-  - Use SSL
-- Default Content-Type: `HTML`
-- Triggers: `Always` & `Failure-Any` & `Success`
-- Now click Apply and Save
-
-- Go to pipeline and add this script
-  
-```bash
-post {
-     always {
-        emailext attachLog: true,
-            subject: "'${currentBuild.result}'",
-            body: "Project: ${env.JOB_NAME}<br/>" +
-                "Build Number: ${env.BUILD_NUMBER}<br/>" +
-                "URL: ${env.BUILD_URL}<br/>",
-            to: 'dhruvdarji145@gmail.com',
-            attachmentsPattern: 'trivyfs.txt,trivyimage.txt'
-        }
-    }
-```
-### Output
-![jenkins Email send](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/5b954bb2-ae31-420d-9ae5-ca5be95d42a8)
-
-
-# Create AWS EKS Cluster
-
-- Update packages in the Ubuntu instance
-  
-```bash
-sudo apt update
-```
-- Check `kubectl` version
-```bash
-kubectl version --client
-```
-- Check `eksctl` version
-```bash
-eksctl version
-```
-
-![eks install](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/914f651b-b938-4712-baf9-b5162545f493)
-
-### Creating Role for EC2 instance
-
-- After that, Go to AWS IAM (Identity and Access Management)
-- Roles -> Create role -> `AWS service` -> select `EC2` -> Next
-- Select `AdministratorAccess` -> Next
-- Role Name `eksctlEC2Role` -> Create Role.
-  
-### Update IAM role
-Now go to eksctl's installed EC2 -> `Actions` -> `Security` -> `Modify IAM role` -> select `eksctlEC2Role` -> Update IAM role
-
-```bash
-cd ..
-```
-### Create an EKS cluster using eksctl command
-```bash
-eksctl create cluster --name youtube-cluster \
---region ap-south-1 \
---node-type t2.small \
---nodes 3 \
-```
-
-![eks cluster command](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/b8e0f227-b46a-4339-863c-08f64b022d50)
-
-### Cluster created in AWS 
-![Eks Cluster dashbord](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/17d90c8c-d7c1-46ab-95e8-0a7032bd768e)
-
-- Run this command to check running nodes
-
-```bash
-kubectl get nodes
-```
-
-![eks nodes](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/88be794b-69b7-45b8-be5b-ffeafbe7d513)
-
-## Integrate Prometheus with EKS
-
-- Check the `helm version` by using this command
-  
-```bash
-helm version
-```
-
-![helm install](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/2e96012a-c3dd-4fe4-93c9-10058938e5bf)
-
-### Installing Prometheus on the EKS cluster using helm
-
-- Add Helm stable chart for a local client by using this command
-  
-```bash
-helm repo add stable https://charts.helm.sh/stable
-```
-
-![helm stable](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/70ac23d8-bf9f-4e45-8920-9f0ab4b6eceb)
-
-- Install Prometheus using helm chart by using this command
-  
 ```bash
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
-```
+helm repo update
 
-![helm promet](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/a61171a5-6a0c-4aa7-bc62-c3cd3f5038ce)
-
-- Create a separate namespace for Prometheus using this command
-  
-```bash
 kubectl create namespace prometheus
-```
 
-![helm namespace](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/67321f1b-a51f-496d-8793-d5a42d8de000)
+helm install prometheus-stack \
+  prometheus-community/kube-prometheus-stack \
+  -n prometheus
 
-- Install Prometheus by using this command
-  
-```bash
-helm install stable prometheus-community/kube-prometheus-stack -n prometheus
-```
+# Expose Prometheus via LoadBalancer
+kubectl edit svc prometheus-stack-kube-prometheus-prometheus -n prometheus
+# Change type: ClusterIP → LoadBalancer
 
-![helm pro stack](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/520487bc-2e2e-494b-bce0-e323c797bd08)
-
-- Check Pods for Prometheus
-  
-```bash
-kubectl get pods -n prometheus
-```
-
-![helm pro nodes](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/d270d880-4611-459d-8920-917c6fda8bf1)
-
-- Check services for prometheus
-  
-```bash
 kubectl get svc -n prometheus
 ```
 
-![helm service](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/2b80bade-90d6-4dc5-b546-2e783365f673)
+Add as Grafana data source: `Prometheus-EKS → http://<LoadBalancer>:9090`
 
-- These pods are not connected with the external world.
-- So that, edit Prometheus service file.
-  
+Import EKS dashboard `15760` and `17119` with `Prometheus-EKS` data source.
+
+---
+
+## 📁 Project Structure
+
+```
+devsecops-security-pipeline/
+│
+├── 📄 Jenkinsfile                    # Declarative CI/CD pipeline (11 stages)
+├── 📄 Dockerfile                     # Multi-stage: node:20-alpine → nginx:alpine
+├── 📄 docker-compose.yml             # Local development (app + SonarQube)
+├── 📄 sonar-project.properties       # SonarQube project configuration
+├── 📄 .gitleaks.toml                 # Gitleaks secret scanning rules + allowlist
+├── 📄 .env.example                   # Environment variable template
+├── 📄 SECURITY.md                    # Security policy and disclosure process
+├── 📄 CONTRIBUTING.md                # Contribution guidelines
+├── 📄 CHANGELOG.md                   # Project change history
+│
+├── 📁 .github/
+│   └── 📁 workflows/
+│       └── 📄 ci.yml                 # GitHub Actions CI (5 security jobs)
+│
+├── 📁 infrastructure/
+│   ├── 📁 jenkins-server/            # Jenkins + SonarQube EC2
+│   │   ├── main.tf                   # VPC, EC2, IAM, Security Groups
+│   │   ├── variables.tf              # Configurable input variables
+│   │   ├── outputs.tf                # Jenkins URL, SSH command, SonarQube URL
+│   │   ├── provider.tf               # AWS provider (ap-south-1)
+│   │   ├── backend.tf                # S3 remote state backend
+│   │   └── install_jenkins.sh        # Bootstrap: all DevSecOps tools
+│   │
+│   └── 📁 monitoring-server/         # Prometheus + Grafana EC2
+│       ├── main.tf                   # EC2, Security Group
+│       ├── variables.tf              # Configurable input variables
+│       ├── outputs.tf                # Prometheus URL, Grafana URL
+│       ├── provider.tf               # AWS provider
+│       └── install.sh                # Bootstrap: Prometheus + Grafana + Node Exporter
+│
+├── 📁 k8s/
+│   ├── deployment.yml                # 2 replicas, resource limits, health probes, non-root
+│   └── service.yml                   # LoadBalancer + Prometheus annotations
+│
+├── 📁 src/                           # React application source
+│   ├── App.js                        # Root component, routing
+│   ├── index.css                     # Global styles
+│   ├── 📁 components/                # UI components (feed, cards, search, navbar)
+│   └── 📁 utils/
+│       ├── constants.js              # DevSecOps sidebar categories + demo data
+│       └── fetchFromAPI.js           # Mock API layer (works offline for demos)
+│
+└── 📁 public/
+    └── index.html                    # HTML entry point
+```
+
+---
+
+## 🎓 Learning Outcomes
+
+By building and understanding this project, you demonstrate practical experience with:
+
+**DevSecOps & Shift-Left Security**
+- Running security gates before deployment — Gitleaks, SonarQube, Semgrep, Trivy
+- Understanding the difference between SAST, secret scanning, and container scanning
+- Configuring quality gates that can block the pipeline on security failures
+
+**CI/CD Engineering**
+- Writing declarative Jenkins pipelines from scratch with proper environment variable management
+- Designing multi-job GitHub Actions workflows with dependency chains (`needs:`)
+- Using build number tagging for Docker image traceability (`image:42` not just `latest`)
+- Post-build actions — attaching security scan reports to email notifications
+
+**Infrastructure as Code (Terraform)**
+- Extracting hardcoded values into `variables.tf` for reusability
+- Using `outputs.tf` to surface useful values after `terraform apply`
+- Remote state management with S3 backend
+- EC2 `user_data` bootstrapping for automated tool installation
+
+**Containerization Best Practices**
+- Multi-stage Docker builds: `node:20-alpine` builder → `nginx:alpine` production
+- Why multi-stage matters: ~25MB image vs. ~1GB; no dev tools in production
+- Docker Compose for local development without cloud dependencies
+- Health checks for Kubernetes liveness/readiness integration
+
+**Kubernetes**
+- EKS cluster provisioning with `eksctl`
+- Writing deployment manifests with resource limits, security context, and health probes
+- Service configuration with LoadBalancer type and Prometheus scrape annotations
+- Helm for installing the Prometheus monitoring stack on EKS
+
+**Observability**
+- Prometheus scrape configuration for multiple targets (Jenkins, Node Exporter, EKS)
+- Grafana data source configuration and dashboard import
+- Understanding the metrics pipeline: application → exporter → Prometheus → Grafana
+
+---
+
+## 💬 Interview Talking Points
+
+Common DevSecOps interview questions this project prepares you to answer:
+
+**1. "What is shift-left security, and how have you implemented it?"**
+> Shift-left means moving security earlier in the development process. In this pipeline, Gitleaks runs before any code execution to detect secrets, SonarQube and Semgrep analyze source code before build, and Trivy scans dependencies before the Docker image is pushed. Security is a gate, not an afterthought.
+
+**2. "What's the difference between your Jenkins pipeline and GitHub Actions? Why both?"**
+> Jenkins is the primary deployment pipeline — it has full access to the EKS cluster and handles the complete lifecycle from scan to deploy. GitHub Actions is a developer-facing CI gate on every PR, running security checks without requiring Jenkins credentials. The combination means code is checked twice: once when submitted, once when deployed.
+
+**3. "Why use a multi-stage Dockerfile?"**
+> Single-stage builds ship development dependencies, build tools, and source code into the production image. Multi-stage builds use a Node.js image only for compiling, then copy only the built static files into an nginx:alpine image. The result is a ~25MB image instead of ~1GB, with a dramatically smaller attack surface for vulnerability scanners.
+
+**4. "What does Trivy actually scan, and when does each scan run?"**
+> Trivy runs twice. The filesystem scan (`trivy fs .`) runs before Docker build and checks source code and `node_modules` against the CVE database. The image scan (`trivy image`) runs after build and checks the final Docker image for OS-level vulnerabilities (Alpine packages, nginx) that weren't visible in the source scan.
+
+**5. "How is the infrastructure secured?"**
+> Three layers: network (Security Groups restrict inbound to documented ports only), identity (EC2 IAM role instead of hardcoded AWS credentials), and secrets management (.gitignore prevents committing .env, terraform state, and kubeconfig; Gitleaks enforces this in CI on every push).
+
+**6. "What would you add next to improve this pipeline?"**
+> Practical next steps: (1) Argo CD for GitOps-style deployments with automatic rollback, (2) OPA/Gatekeeper for Kubernetes policy-as-code, (3) AWS WAF in front of the Load Balancer, (4) Dependabot for automated dependency update PRs, (5) Slack notifications alongside email.
+
+---
+
+## 🔭 Future Improvements
+
+| Enhancement | Why It Matters |
+|-------------|----------------|
+| **Argo CD** | GitOps continuous delivery with automatic rollback on failure |
+| **OPA Gatekeeper** | Enforce Kubernetes security policies as code before pod scheduling |
+| **AWS WAF** | Web Application Firewall in front of the EKS Load Balancer |
+| **Dependabot** | Automated PRs for dependency security updates |
+| **Multi-environment** | Separate dev/staging/prod with pipeline promotion gates |
+| **Slack Notifications** | Real-time pipeline alerts in team channels |
+| **Terraform Modules** | Reusable modules for VPC, EKS, and EC2 provisioning patterns |
+| **AWS Secrets Manager** | Replace Jenkins credential store with centralized secrets management |
+
+---
+
+## 🧹 Cleanup
+
+Remove all AWS resources to avoid unexpected charges:
+
 ```bash
-kubectl edit svc stable-kube-prometheus-sta-prometheus -n prometheus 
-```
-![helm pro file edite](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/9b006747-a4ee-4515-85fe-c36a5ba6cb4d)
+# 1. Delete Kubernetes application
+kubectl delete -f k8s/deployment.yml
+kubectl delete -f k8s/service.yml
 
-- Edit the Prometheus service file
-- In type `Cluster IP` -> `LoadBalancer`
-- And Port expose to `9090`
-
-```bash
-kubectl get svc -n prometheus
-```
-![pro load added](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/b1546fba-14c1-462b-93a0-1144d4835c78)
-
-- Copy the Load Balancer URL and type in Browser.
-  
-![eks prometh run](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/97d72702-1587-4997-9ea9-f5a0e4743db6)
-
-- Goto Prometheus dashboard -> Status -> Targets
-
-![eks prometh servise](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/663ec21f-5171-445d-983f-f2dd6826cde7)
-
-### Import Grafana Monitoring dashboard for Kubernetes
-
-- Goto Grafana Dashboard
-- Grafana Dashboard -> Connections -> Data sources
-- `+ Add new data source` -> Name `Prometheus-EKS` -> URL `http://<LoadBalancer:9090`-> Save
-  
-![prom-EKS grafana](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/03cff7db-8ee3-4a3d-b183-e71676960a47)
-
-### Import Dashboard
-
-- Create a Dashboard for Kubernetes pods
-- Goto Grafana -> Dashboards -> Add ID `15760` Click `Load` -> Data Source `Prometheus-EKS` -> Click Import
-  
-![promth eks graf dashbord](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/09f7459b-38c4-4435-9aff-6586e3ba7be7)
-
-### Import Dashboard
-
-- Create a Dashboard for the Kubernetes EKS Cluster
-- Goto Grafana -> Dashboards -> Add ID `17119` Click `Load` -> Data Source `Prometheus-EKS` -> Click Import
-  
-![k8s promth dash](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/33bedae6-a6a3-4d1d-bf25-5d27e610af1a)
-
-- View all Grafana Dashboards
-  
-![Grafana dashbords](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/6eb4af7b-0356-4ac7-a1c7-1ed3ebcaaa1e)
-
---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-## AWS architecture diagram: EKS Cluster
-![EKS cluster system dir drawio](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/e78b0a9d-a8aa-41f9-ad84-9d69d39c26b7)
---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-## Configure the Jenkins Pipeline for Deploy Application on AWS EKS
-
-### Install the Kubernetes plugin 
-
-- Go to Jenkins Dashboard -> Manage Jenkins -> Plugins
-- `Kubernetes`
-- `Kubernetes Client API`
-- `Kubernetes Credentials`
-- `kubernetes CLI`
-- Click on Install
-
-![k8s install on Jenkins](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/95e55c27-8183-4e0c-aaa5-23cb428575a3)
-
-- Go to Terminal and run `ls -a`
-   
-![ls -a](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/e144017b-2da9-4363-b351-8c7555a7e209)
-
-- Go to `.kube` directory and after running `cat config`
-  
-![cat config](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/8b59c3ef-03c7-45bb-95f5-c42e8c6b381e)
-
-- Copy and Paste all content save in the local `secret.txt` file  
-
-- Now add this `secret.txt` file in Jenkins
-- Go to Manage Jenkins -> credentials -> System -> Global credentials
-- New credentials
-- kind `Secret file`
-- upload a `secret.txt` file
-- ID `Kubernetes`
-Add Kubernetes steps in the pipeline.
-
-```
-pipeline{
-    agent any
-    tools{
-        jdk 'jdk17'
-        nodejs 'node16'
-    }
-    environment {
-        SCANNER_HOME=tool 'sonar-scanner'
-    }
-    stages {
-        stage('clean workspace'){
-            steps{
-                cleanWs()
-            }
-        }
-        stage('Checkout from Git'){
-            steps{
-                git branch: 'main', url: 'https://github.com/darjidhruv26/YouTube-DevSecOps.git'
-            }
-        }
-        stage("Sonarqube Analysis "){
-            steps{
-                withSonarQubeEnv('SonarQube-Server') {
-                    sh ''' $SCANNER_HOME/bin/sonar-scanner -Dsonar.projectName=Youtube-CICD \
-                    -Dsonar.projectKey=Youtube-CICD '''
-                }
-            }
-        }
-        stage("quality gate"){
-           steps {
-                script {
-                    waitForQualityGate abortPipeline: false, credentialsId: 'SonarQube-Token' 
-                }
-            } 
-        }
-        stage('Install Dependencies') {
-            steps {
-                sh "npm install"
-            }
-        }
-        stage('TRIVY FS SCAN') {
-            steps {
-                sh "trivy fs . > trivyfs.txt"
-            }
-        }
-        stage("Docker Build & Push"){
-            steps{
-                script{
-                   withDockerRegistry(credentialsId: 'dockerhub', toolName: 'docker'){   
-                       sh "docker build --build-arg REACT_APP_RAPID_API_KEY=a578815c0fmsh92bedc0fa0c572dp1b3ea3jsnd22c4b326093 -t youtube ."
-                       sh "docker tag youtube dhruvdarji123/youtube:latest "
-                       sh "docker push dhruvdarji123/youtube:latest "
-                    }
-                }
-            }
-        }
-        stage("TRIVY Image Scan"){
-            steps{
-                sh "trivy image dhruvdarji123/youtube:latest > trivyimage.txt" 
-            }
-        }
-        stage('Deploy to Kubernets'){
-        steps{
-            script{
-                dir('Kubernetes') {
-                     withKubeConfig(caCertificate: '', clusterName: '', contextName: '', credentialsId: 'kubernetes', namespace: '', restrictKubeConfigAccess: false, serverUrl: '')  {
-                     sh 'kubectl delete --all pods'
-                     sh 'kubectl apply -f deployment.yml'
-                     sh 'kubectl apply -f service.yml'
-                    }   
-                }
-            }
-        }
-    }
-    }
-    
-    post {
-     always {
-        emailext attachLog: true,
-            subject: "'${currentBuild.result}'",
-            body: "Project: ${env.JOB_NAME}<br/>" +
-                "Build Number: ${env.BUILD_NUMBER}<br/>" +
-                "URL: ${env.BUILD_URL}<br/>",
-            to: 'dhruvdarji145@gmail.com',
-            attachmentsPattern: 'trivyfs.txt,trivyimage.txt'
-        }
-    }
-}
-
-```
-
-- Add this pipeline script
-- Apply and Save
-- Click on `Build Now`
-   
-![finel jenkins pipeline](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/4fc8e760-a126-43df-be2c-f9f0b094780f)
-
-### Grafana dashboard for  
-![grafana finel](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/7c9f85e1-060c-44ed-bd6d-0ff328c004ae)
-
-### final Grafane dashboard for Kubernetes Pods
-
-![grafana fi](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/bbeef79b-f85e-4f6b-a302-654dfa006b89)
-
-- Run this command
-```bash
-kubectl get svc
-```
-- Now copy the `LoadBalancer` URL and paste in a Web browser
-
-![get svc finel](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/36d1d302-f314-4ebc-b3e2-8a0bf51a2eb9)
-
-### Now enjoy your video streaming application
-
-![finel output](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/05b8424f-881a-4ec3-996e-342a70bb55b0)
-
-----------------------------------------------------------------------------------------------------
-![finel output 1](https://github.com/darjidhruv26/YouTube-DevSecOps/assets/90086813/7d8e2792-268e-4f7b-aa9d-f062a892b955)
-
-# Clean-Up Environment
-
-- This command will delete all the pods in the Prometheus namespace
-```bash
-kubectl delete --all pods -n prometheus
-```
-- This Command will delete Prometheus`namespace` .
-```bash
+# 2. Remove Prometheus from EKS
 kubectl delete namespace prometheus
-````
-- This command will show all the deployments, pods & services in the default namespace 
-```bash
-kubectl get all
-```
-- Delete deployment in your Kubernetes cluster
-```bash
-kubectl delete deployment.apps/youtube-cluster
-```
-- Delete service for your deployment of Kubernetes cluster
-```bash
-kubectl delete service/youtube-service
-```
-- This command will delete your EKS cluster
-```bash
-eksctl delete cluster youtube-cluster --region ap-south-1
-```
-  OR
-```bash
-eksctl delete cluster --region=ap-south-1 --name=youtube-cluster  
-```
-----------------------------------------------------------------------------------------------------
-### Second way 
-Go to `AWS CloudFormation`
-- Select `Stacks` and Delete that
 
-## Destroy terraform infrastructure as
+# 3. Delete the EKS cluster (~15 minutes)
+eksctl delete cluster \
+  --name devsecops-security-pipeline-cluster \
+  --region ap-south-1
 
-- Goto `jenkins_terraform` directory and run this terraform destroy command.
-  
-`terraform destroy ` or `terraform destroy -auto-approve`
+# 4. Destroy Jenkins server
+cd infrastructure/jenkins-server
+terraform destroy -auto-approve
 
-- Goto `monitoring-server` directory and run this terraform destroy command.
+# 5. Destroy monitoring server
+cd ../monitoring-server
+terraform destroy -auto-approve
+```
 
-`terraform destroy ` or `terraform destroy -auto-approve`
+> ⚠️ **Cost Reminder** — The default setup uses `t2.large` + `t2.medium` EC2 instances and a 3-node EKS cluster. Always run `terraform destroy` after you're done to avoid unexpected charges.
+
+---
+
+## 📄 License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+
+---
+
+## 🙏 Acknowledgments
+
+Built as an original portfolio project demonstrating DevSecOps engineering practices.
+
+**Tools:** Jenkins · GitHub Actions · Terraform · Docker · Kubernetes · SonarQube · Semgrep · Gitleaks · Trivy · Prometheus · Grafana · AWS EKS · React · nginx
+
+---
+
+<div align="center">
+
+**⭐ Star this repo if you found it helpful for your DevSecOps learning journey**
+
+[🐛 Report a Bug](https://github.com/adarsh062/devsecops-security-pipeline/issues) · [💡 Request a Feature](https://github.com/adarsh062/devsecops-security-pipeline/discussions) · [🔒 Report a Vulnerability](SECURITY.md)
+
+</div>
